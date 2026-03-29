@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rubik's Cube Simulator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap');
+
+:root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #ff4444;
+    --accent2: #44aaff;
+    --text: #e8e8f0;
+    --text-dim: #666680;
+    --white:   #f5f5f5;
+    --yellow:  #ffd700;
+    --red:     #cc2200;
+    --orange:  #ff6600;
+    --blue:    #0044cc;
+    --green:   #006622;
+    --side-width: clamp(240px, 28vw, 320px);
+    --header-pad: clamp(8px, 3vw, 24px);
+    --title-size: clamp(1.4rem, 7vw, 2.4rem);
+    --btn-size: clamp(0.7rem, 3.5vw, 0.85rem);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--header-pad);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+    gap: clamp(8px, 4vw, 16px);
+    flex-wrap: wrap;
+  }
+
+  .title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: var(--title-size);
+    letter-spacing: clamp(1px, 0.4vw, 4px);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: clamp(4px, 2vw, 12px);
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  label {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  input[type="number"] {
+    width: 56px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 8px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.85rem;
+    text-align: center;
+    border-radius: 4px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input[type="number"]:focus { border-color: var(--accent2); }
+
+  button {
+    font-family: 'Space Mono', monospace;
+    font-size: var(--btn-size);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: clamp(6px, 3vw, 10px) clamp(10px, 4vw, 16px);
+    min-height: 36px;
+    min-width: 48px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #ff6666; border-color: #ff6666; }
+
+  .btn-secondary {
+    background: var(--accent2);
+    border-color: var(--accent2);
+    color: #000;
+  }
+  .btn-secondary:hover { background: #66ccff; border-color: #66ccff; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text);
+  }
+  .btn-ghost:hover { background: var(--border); }
+
+  .btn-ghost.active {
+    background: var(--border);
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .sep { width: 1px; height: 28px; background: var(--border); }
+
+  main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Mobile Overlay */
+  .mobile-panel-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0,0,0,0.5);
+    z-index: 100;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+  }
+  .mobile-panel-overlay.active {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Responsive Media Queries */
+  @media (max-width: 768px) {
+    .side-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100vh;
+      width: clamp(280px, 85vw, 360px);
+      z-index: 101;
+      transform: translateX(100%);
+      border-left: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .side-panel.active {
+      transform: translateX(0);
+    }
+    main { overflow: hidden; }
+  .controls > button.mobile-only { display: none; }
+    .status-bar { bottom: clamp(4px, 8vw, 12px); font-size: clamp(0.6rem, 4vw, 0.75rem); }
+  }
+
+  @media (max-width: 480px) {
+    header { flex-direction: column; gap: clamp(8px, 5vw, 16px); align-items: stretch; }
+    .controls { justify-content: center; flex-wrap: wrap; gap: clamp(4px, 3vw, 10px); }
+    .title { text-align: center; order: 2; }
+    .control-group { order: 1; justify-content: center; }
+    button { padding: clamp(8px, 5vw, 14px) clamp(12px, 6vw, 20px); font-size: clamp(0.75rem, 4.5vw, 0.9rem); }
+    .move-grid { grid-template-columns: 1fr; gap: 4px; }
+    .move-btn { padding: clamp(8px, 6vw, 12px) clamp(6px, 4vw, 10px); }
+  }
+
+  @media (min-width: 1400px) {
+    :root { --side-width: 360px; }
+  }
+
+  #canvas-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas { display: block; }
+
+  .side-panel {
+    width: var(--side-width);
+    min-width: 240px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: clamp(12px, 4vw, 20px);
+    gap: clamp(12px, 4vw, 20px);
+    transition: transform 0.3s ease;
+  }
+
+  .side-panel h3 {
+    font-size: clamp(0.6rem, 2.5vw, 0.75rem);
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .move-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+
+  .move-btn {
+    font-size: var(--btn-size);
+    padding: clamp(4px, 2.5vw, 8px) clamp(2px, 2vw, 6px);
+    text-align: center;
+  }
+
+  .layer-selector {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .layer-selector label { font-size: 0.65rem; }
+
+  select {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.72rem;
+    border-radius: 4px;
+    outline: none;
+  }
+
+  .status-bar {
+    position: absolute;
+    bottom: clamp(8px, 4vw, 16px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(18,18,26,0.92);
+    border: 1px solid var(--border);
+    padding: clamp(4px, 3vw, 8px) clamp(12px, 5vw, 20px);
+    border-radius: 20px;
+    font-size: clamp(0.65rem, 3vw, 0.8rem);
+    color: var(--text-dim);
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+    transition: opacity 0.3s;
+    max-width: 90vw;
+    text-align: center;
+  }
+
+  .move-log {
+    flex: 1;
+    min-height: 80px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    overflow-y: auto;
+    line-height: 1.7;
+    word-break: break-all;
+  }
+
+  .move-log span { color: var(--accent2); }
+  .move-log .solve-move { color: var(--accent); }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .scramble-badge {
+    display: inline-block;
+    background: #ff4444;
+    color: #fff;
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 0.6rem;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">RUBIK'S SIM</div>
+  <div class="controls">
+    <button class="btn-ghost mobile-only" id="mobileMenuBtn" title="Toggle panel">☰</button>
+    <div class="control-group">
+      <label>Size</label>
+      <input type="number" id="sizeInput" value="3" min="2" max="20">
+      <button class="btn-secondary" id="buildBtn">Build</button>
+    </div>
+    <div class="sep"></div>
+    <button class="btn-ghost" id="scrambleBtn">Scramble</button>
+    <button class="btn-primary" id="solveBtn">Solve</button>
+    <button class="btn-ghost" id="resetBtn">Reset</button>
+    <div class="sep"></div>
+    <button class="btn-ghost active" id="orbitBtn" title="Toggle orbit">Orbit</button>
+  </div>
+  <div class="mobile-panel-overlay" id="panelOverlay"></div>
+</header>
+
+<main>
+  <div id="canvas-container">
+    <canvas id="c"></canvas>
+    <div class="status-bar" id="statusBar">Drag to rotate view · Click face to select layer</div>
+  </div>
+  <div class="side-panel">
+    <div>
+      <h3>Layer Moves</h3>
+      <div class="layer-selector">
+        <label>Layer</label>
+        <select id="layerSelect"><option value="0">0</option></select>
+      </div>
+      <div class="layer-selector">
+        <label>Axis</label>
+        <select id="axisSelect">
+          <option value="x">X (R/L)</option>
+          <option value="y">Y (U/D)</option>
+          <option value="z">Z (F/B)</option>
+        </select>
+      </div>
+      <div class="move-grid">
+        <button class="btn-ghost move-btn" id="cwBtn">↻ CW</button>
+        <button class="btn-ghost move-btn" id="ccwBtn">↺ CCW</button>
+      </div>
+    </div>
+
+    <div>
+      <h3>Quick Moves</h3>
+      <div class="move-grid">
+        <button class="btn-ghost move-btn" data-face="R">R</button>
+        <button class="btn-ghost move-btn" data-face="R'">R'</button>
+        <button class="btn-ghost move-btn" data-face="L">L</button>
+        <button class="btn-ghost move-btn" data-face="L'">L'</button>
+        <button class="btn-ghost move-btn" data-face="U">U</button>
+        <button class="btn-ghost move-btn" data-face="U'">U'</button>
+        <button class="btn-ghost move-btn" data-face="D">D</button>
+        <button class="btn-ghost move-btn" data-face="D'">D'</button>
+        <button class="btn-ghost move-btn" data-face="F">F</button>
+        <button class="btn-ghost move-btn" data-face="F'">F'</button>
+        <button class="btn-ghost move-btn" data-face="B">B</button>
+        <button class="btn-ghost move-btn" data-face="B'">B'</button>
+      </div>
+    </div>
+
+    <div>
+      <h3>Move Log</h3>
+      <div class="move-log" id="moveLog">Ready.<br></div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─── CONFIG ─────────────────────────────────────────────────────────────────
+const FACE_COLORS = {
+  right:  0xcc2200,   // Red
+  left:   0xff6600,   // Orange
+  top:    0xf5f5f5,   // White
+  bottom: 0xffd700,   // Yellow
+  front:  0x006622,   // Green
+  back:   0x0044cc,   // Blue
+  inner:  0x111118,
+};
+const ANIM_DURATION = 180; // ms per move
+const SOLVE_DELAY   = 40;  // ms between solve steps
+
+// ─── SCENE SETUP ────────────────────────────────────────────────────────────
+const canvas    = document.getElementById('c');
+const container = document.getElementById('canvas-container');
+const renderer  = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a0f);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+
+// Lighting
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(8, 12, 10);
+scene.add(dirLight);
+const fillLight = new THREE.DirectionalLight(0x8888ff, 0.25);
+fillLight.position.set(-8, -4, -6);
+scene.add(fillLight);
+
+// ─── ORBIT CONTROLS (manual) ────────────────────────────────────────────────
+let orbitEnabled = true;
+let isDragging   = false;
+let prevMouse    = { x: 0, y: 0 };
+const cubeGroup  = new THREE.Group();
+scene.add(cubeGroup);
+
+canvas.addEventListener('mousedown', e => {
+  if (!orbitEnabled) return;
+  isDragging = true;
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mousemove', e => {
+  if (!isDragging || !orbitEnabled) return;
+  const dx = e.clientX - prevMouse.x;
+  const dy = e.clientY - prevMouse.y;
+  cubeGroup.rotation.y += dx * 0.01;
+  cubeGroup.rotation.x += dy * 0.01;
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+
+// Touch support
+canvas.addEventListener('touchstart', e => {
+  if (!orbitEnabled) return;
+  isDragging = true;
+  prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  e.preventDefault();
+}, { passive: false });
+window.addEventListener('touchmove', e => {
+  if (!isDragging || !orbitEnabled) return;
+  const dx = e.touches[0].clientX - prevMouse.x;
+  const dy = e.touches[0].clientY - prevMouse.y;
+  cubeGroup.rotation.y += dx * 0.01;
+  cubeGroup.rotation.x += dy * 0.01;
+  prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: false });
+window.addEventListener('touchend', () => { isDragging = false; });
+
+// Scroll zoom
+canvas.addEventListener('wheel', e => {
+  camera.position.z = Math.max(2, Math.min(80, camera.position.z + e.deltaY * 0.05));
+  e.preventDefault();
+}, { passive: false });
+
+// ─── CUBE STATE ──────────────────────────────────────────────────────────────
+let N = 3;
+let cubies = [];       // { mesh, colors: {+x,-x,+y,-y,+z,-z} }
+let moveQueue = [];
+let isAnimating = false;
+let isSolving   = false;
+let moveHistory = [];  // for solve-back
+
+// Sticker colors: [+x, -x, +y, -y, +z, -z] per cubie
+// Index in grid: (ix, iy, iz) where 0..N-1
+let solvedColors = []; // store initial per-face colors for reset
+let currentColors = [];
+
+// ─── BUILD CUBE ──────────────────────────────────────────────────────────────
+function buildCube(n) {
+  N = n;
+  // Clear
+  while (cubeGroup.children.length > 0) cubeGroup.remove(cubeGroup.children[0]);
+  cubies = [];
+  moveHistory = [];
+  moveQueue = [];
+  isAnimating = false;
+  isSolving   = false;
+
+  const gap  = 1.04;
+  const half = (N - 1) / 2;
+
+  // Update layer selector
+  const layerSel = document.getElementById('layerSelect');
+  layerSel.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = i;
+    layerSel.appendChild(o);
+  }
+
+  for (let ix = 0; ix < N; ix++) {
+    for (let iy = 0; iy < N; iy++) {
+      for (let iz = 0; iz < N; iz++) {
+        const isInner = (ix > 0 && ix < N-1 && iy > 0 && iy < N-1 && iz > 0 && iz < N-1);
+        if (isInner && N > 2) continue; // skip truly interior pieces
+
+        const faceColors = [
+          ix === N-1 ? FACE_COLORS.right  : FACE_COLORS.inner, // +x
+          ix === 0   ? FACE_COLORS.left   : FACE_COLORS.inner, // -x
+          iy === N-1 ? FACE_COLORS.top    : FACE_COLORS.inner, // +y
+          iy === 0   ? FACE_COLORS.bottom : FACE_COLORS.inner, // -y
+          iz === N-1 ? FACE_COLORS.front  : FACE_COLORS.inner, // +z
+          iz === 0   ? FACE_COLORS.back   : FACE_COLORS.inner, // -z
+        ];
+
+        const mesh = buildCubie(faceColors);
+        mesh.position.set(
+          (ix - half) * gap,
+          (iy - half) * gap,
+          (iz - half) * gap
+        );
+        mesh.userData = { ix, iy, iz, faceColors: [...faceColors] };
+        cubeGroup.add(mesh);
+        cubies.push(mesh);
+      }
+    }
+  }
+
+  // Camera distance
+  const dist = N * 2.2 + 2;
+  camera.position.set(0, 0, dist);
+  camera.lookAt(0, 0, 0);
+
+  // Nice default rotation
+  cubeGroup.rotation.x = 0.4;
+  cubeGroup.rotation.y = 0.6;
+
+  logMove('Cube ' + N + '×' + N + '×' + N + ' built.');
+  setStatus('Drag to rotate view');
+  updateSolveBtn();
+}
+
+function buildCubie(faceColors) {
+  // Each face is a separate mesh so we can color independently
+  const group = new THREE.Group();
+  const s = 0.96;
+
+  const faceData = [
+    { dir: [1,0,0],  rot: [0, Math.PI/2, 0]    },
+    { dir: [-1,0,0], rot: [0,-Math.PI/2, 0]     },
+    { dir: [0,1,0],  rot: [-Math.PI/2, 0, 0]    },
+    { dir: [0,-1,0], rot: [ Math.PI/2, 0, 0]    },
+    { dir: [0,0,1],  rot: [0, 0, 0]             },
+    { dir: [0,0,-1], rot: [0, Math.PI, 0]       },
+  ];
+
+  // Black body
+  const bodyGeo = new THREE.BoxGeometry(s, s, s);
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0x111118 });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  group.add(body);
+
+  // Stickers
+  for (let i = 0; i < 6; i++) {
+    if (faceColors[i] === FACE_COLORS.inner) continue;
+    const geo = new THREE.PlaneGeometry(s * 0.85, s * 0.85);
+    const mat = new THREE.MeshLambertMaterial({
+      color: faceColors[i],
+      side: THREE.FrontSide,
+    });
+    const sticker = new THREE.Mesh(geo, mat);
+    sticker.userData.faceIndex = i;
+
+    const d = faceData[i];
+    sticker.rotation.set(...d.rot);
+    const offset = 0.491;
+    sticker.position.set(
+      d.dir[0] * offset,
+      d.dir[1] * offset,
+      d.dir[2] * offset,
+    );
+    group.add(sticker);
+  }
+
+  return group;
+}
+
+// ─── LAYER ROTATION ──────────────────────────────────────────────────────────
+// axis: 'x'|'y'|'z', layer: 0..N-1, dir: 1 (CW) | -1 (CCW)
+function enqueueMove(axis, layer, dir, isSolveMove = false) {
+  moveQueue.push({ axis, layer, dir, isSolveMove });
+  if (!isAnimating) processQueue();
+}
+
+function processQueue() {
+  if (moveQueue.length === 0) {
+    isAnimating = false;
+    if (isSolving) finishSolve();
+    return;
+  }
+  isAnimating = true;
+  const move = moveQueue.shift();
+  animateLayer(move.axis, move.layer, move.dir, move.isSolveMove, () => {
+    setTimeout(processQueue, isSolving ? SOLVE_DELAY : 10);
+  });
+}
+
+function animateLayer(axis, layer, dir, isSolveMove, done) {
+  const gap  = 1.04;
+  const half = (N - 1) / 2;
+  const target = Math.round((layer - half) * gap * 1000) / 1000;
+
+  // Find cubies in this layer by their LOCAL position (already in cubeGroup space)
+  const layerCubies = cubies.filter(c => {
+    const coord = axis === 'x' ? c.position.x
+                : axis === 'y' ? c.position.y
+                :                c.position.z;
+    return Math.abs(Math.round(coord * 1000) / 1000 - target) < 0.15;
+  });
+
+  if (layerCubies.length === 0) { done(); return; }
+
+  // Pivot sits at origin of cubeGroup
+  const pivot = new THREE.Group();
+  cubeGroup.add(pivot);
+
+  // Store each cubie's original local position & quaternion BEFORE reparenting
+  const origData = layerCubies.map(c => ({
+    mesh: c,
+    pos:  c.position.clone(),
+    quat: c.quaternion.clone(),
+  }));
+
+  // Detach from cubeGroup → attach to pivot (preserving local coords temporarily)
+  layerCubies.forEach(c => { cubeGroup.remove(c); pivot.add(c); });
+
+  const totalAngle = (Math.PI / 2) * dir;
+  const startTime  = performance.now();
+
+  // Rotation matrix for snapping final positions
+  const ROT = new THREE.Matrix4();
+  if (axis === 'x') ROT.makeRotationX(totalAngle);
+  else if (axis === 'y') ROT.makeRotationY(totalAngle);
+  else ROT.makeRotationZ(totalAngle);
+
+  function tick(now) {
+    const t      = Math.min((now - startTime) / ANIM_DURATION, 1);
+    const eased  = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+    const angle  = totalAngle * eased;
+
+    if (axis === 'x')      pivot.rotation.x = angle;
+    else if (axis === 'y') pivot.rotation.y = angle;
+    else                   pivot.rotation.z = angle;
+
+    if (t < 1) {
+      requestAnimationFrame(tick);
+      return;
+    }
+
+    // ── Animation done: detach from pivot, re-attach to cubeGroup ──
+    // We rotate each cubie's stored position by the full rotation matrix
+    // and snap to the nearest grid point — this avoids float drift entirely.
+    origData.forEach(({ mesh, pos, quat }) => {
+      pivot.remove(mesh);
+      cubeGroup.add(mesh);
+
+      // New position = ROT * originalPosition
+      const newPos = pos.clone().applyMatrix4(ROT);
+      newPos.x = Math.round(newPos.x / gap) * gap;
+      newPos.y = Math.round(newPos.y / gap) * gap;
+      newPos.z = Math.round(newPos.z / gap) * gap;
+      mesh.position.copy(newPos);
+
+      // New orientation = rotation * originalQuat
+      const rotQuat = new THREE.Quaternion();
+      rotQuat.setFromRotationMatrix(ROT);
+      mesh.quaternion.copy(rotQuat.multiply(quat));
+    });
+
+    cubeGroup.remove(pivot);
+
+    if (!isSolveMove) {
+      moveHistory.push({ axis, layer, dir });
+    }
+    updateSolveBtn();
+    logMove(
+      (isSolveMove ? '<span class="solve-move">↺ solve</span> ' : '<span>▶</span> ') +
+      axis.toUpperCase() + '[' + layer + '] ' + (dir > 0 ? 'CW' : 'CCW')
+    );
+    done();
+  }
+  requestAnimationFrame(tick);
+}
+
+// ─── FACE MOVE SHORTCUTS ─────────────────────────────────────────────────────
+const FACE_MOVES = {
+  'R':  { axis: 'x', layerFn: n => n-1, dir:  1 },
+  "R'": { axis: 'x', layerFn: n => n-1, dir: -1 },
+  'L':  { axis: 'x', layerFn: () => 0,  dir: -1 },
+  "L'": { axis: 'x', layerFn: () => 0,  dir:  1 },
+  'U':  { axis: 'y', layerFn: n => n-1, dir:  1 },
+  "U'": { axis: 'y', layerFn: n => n-1, dir: -1 },
+  'D':  { axis: 'y', layerFn: () => 0,  dir: -1 },
+  "D'": { axis: 'y', layerFn: () => 0,  dir:  1 },
+  'F':  { axis: 'z', layerFn: n => n-1, dir:  1 },
+  "F'": { axis: 'z', layerFn: n => n-1, dir: -1 },
+  'B':  { axis: 'z', layerFn: () => 0,  dir: -1 },
+  "B'": { axis: 'z', layerFn: () => 0,  dir:  1 },
+};
+
+// ─── SCRAMBLE ────────────────────────────────────────────────────────────────
+function scramble() {
+  if (isAnimating || isSolving) return;
+  moveHistory = [];
+  const axes = ['x','y','z'];
+  const moves = Math.max(20, N * N * 3);
+  for (let i = 0; i < moves; i++) {
+    const axis  = axes[Math.floor(Math.random() * 3)];
+    const layer = Math.floor(Math.random() * N);
+    const dir   = Math.random() < 0.5 ? 1 : -1;
+    enqueueMove(axis, layer, dir);
+  }
+  logMove('<b>Scrambling ' + moves + ' moves…</b>');
+  setStatus('Scrambling…');
+}
+
+// ─── SOLVE ───────────────────────────────────────────────────────────────────
+function solveCube() {
+  if (isAnimating || isSolving || moveHistory.length === 0) return;
+  isSolving = true;
+  setStatus('Solving…');
+  document.getElementById('solveBtn').disabled = true;
+  document.getElementById('scrambleBtn').disabled = true;
+
+  // Reverse the move history
+  const inverseMoves = [...moveHistory].reverse().map(m => ({
+    axis: m.axis, layer: m.layer, dir: -m.dir, isSolveMove: true
+  }));
+  moveHistory = [];
+
+  inverseMoves.forEach(m => moveQueue.push(m));
+  if (!isAnimating) processQueue();
+}
+
+function finishSolve() {
+  isSolving = false;
+  setStatus('Solved! ✓');
+  document.getElementById('solveBtn').disabled = false;
+  document.getElementById('scrambleBtn').disabled = false;
+  updateSolveBtn();
+  logMove('<b style="color:#44ff88">✓ Solved!</b>');
+}
+
+// ─── UI HELPERS ───────────────────────────────────────────────────────────────
+function setStatus(msg) {
+  document.getElementById('statusBar').textContent = msg;
+}
+
+function logMove(html) {
+  const log = document.getElementById('moveLog');
+  log.innerHTML += html + '<br>';
+  log.scrollTop = log.scrollHeight;
+}
+
+function updateSolveBtn() {
+  const btn = document.getElementById('solveBtn');
+  const hasMoves = moveHistory.length > 0;
+  btn.disabled = (!hasMoves && !isSolving) || isAnimating;
+  if (hasMoves) {
+    btn.innerHTML = 'Solve <span class="scramble-badge">' + moveHistory.length + '</span>';
+  } else {
+    btn.textContent = 'Solve';
+  }
+}
+
+// ─── RESIZE ──────────────────────────────────────────────────────────────────
+function resize() {
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  
+  // Close mobile panel on resize (orientation change)
+  const panel = document.querySelector('.side-panel');
+  const overlay = document.getElementById('panelOverlay');
+  const btn = document.getElementById('mobileMenuBtn');
+  if (panel && panel.classList.contains('active')) {
+    toggleSidePanel();
+  }
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 100));
+resize();
+
+// ─── RENDER LOOP ─────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+
+// ─── MOBILE PANEL TOGGLE ─────────────────────────────────────────────────────
+function toggleSidePanel() {
+  const panel = document.querySelector('.side-panel');
+  const overlay = document.getElementById('panelOverlay');
+  const btn = document.getElementById('mobileMenuBtn');
+  panel.classList.toggle('active');
+  overlay.classList.toggle('active');
+  btn.classList.toggle('active');
+  
+  // Disable scroll on body when open
+  document.body.style.overflow = panel.classList.contains('active') ? 'hidden' : '';
+}
+
+document.getElementById('mobileMenuBtn').addEventListener('click', toggleSidePanel);
+document.getElementById('panelOverlay').addEventListener('click', toggleSidePanel);
+
+// Prevent body scroll on touchmove when panel open
+document.addEventListener('touchmove', e => {
+  if (document.querySelector('.side-panel.active')) {
+    e.preventDefault();
+  }
+}, { passive: false });
+
+// ─── IMPROVED ORBIT ON MOBILE ────────────────────────────────────────────────
+let lastTouchDist = 0;
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1 && orbitEnabled) {
+    isDragging = true;
+    prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  } else if (e.touches.length === 2 && orbitEnabled) {
+    // Pinch zoom
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    lastTouchDist = Math.sqrt(dx*dx + dy*dy);
+  }
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('touchmove', e => {
+  if (isDragging && e.touches.length === 1 && orbitEnabled) {
+    const dx = e.touches[0].clientX - prevMouse.x;
+    const dy = e.touches[0].clientY - prevMouse.y;
+    cubeGroup.rotation.y += dx * 0.008; // Slower on mobile
+    cubeGroup.rotation.x += dy * 0.008;
+    prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  } else if (e.touches.length === 2 && orbitEnabled) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    camera.position.z *= (dist / lastTouchDist);
+    camera.position.z = Math.max(2, Math.min(80, camera.position.z));
+    lastTouchDist = dist;
+  }
+  e.preventDefault();
+}, { passive: false });
+
+// Disable orbit during animations
+const originalEnqueue = enqueueMove;
+enqueueMove = (...args) => {
+  if (isAnimating) orbitEnabled = false;
+  originalEnqueue(...args);
+};
+
+// ─── BIND UI ─────────────────────────────────────────────────────────────────
+document.getElementById('buildBtn').addEventListener('click', () => {
+  const n = parseInt(document.getElementById('sizeInput').value);
+  if (n >= 2 && n <= 20) buildCube(n);
+});
+
+document.getElementById('sizeInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('buildBtn').click();
+});
+
+document.getElementById('scrambleBtn').addEventListener('click', scramble);
+document.getElementById('solveBtn').addEventListener('click', solveCube);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  buildCube(N);
+  document.getElementById('moveLog').innerHTML = 'Reset.<br>';
+});
+
+document.getElementById('orbitBtn').addEventListener('click', function() {
+  orbitEnabled = !orbitEnabled;
+  this.classList.toggle('active', orbitEnabled);
+  setStatus(orbitEnabled ? (window.innerWidth <= 768 ? 'Touch ON' : 'Orbit ON') : (window.innerWidth <= 768 ? 'Touch OFF' : 'Orbit OFF'));
+});
+
+document.getElementById('cwBtn').addEventListener('click', () => {
+  const layer = parseInt(document.getElementById('layerSelect').value);
+  const axis  = document.getElementById('axisSelect').value;
+  enqueueMove(axis, layer, 1);
+});
+document.getElementById('ccwBtn').addEventListener('click', () => {
+  const layer = parseInt(document.getElementById('layerSelect').value);
+  const axis  = document.getElementById('axisSelect').value;
+  enqueueMove(axis, layer, -1);
+});
+
+document.querySelectorAll('[data-face]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const face = btn.dataset.face;
+    const m = FACE_MOVES[face];
+    if (m) enqueueMove(m.axis, m.layerFn(N), m.dir);
+  });
+});
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+buildCube(3);
+</script>
+</body>
+</html>
